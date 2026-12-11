@@ -15,16 +15,11 @@ jobs:
         with:
           lfs: true
 
-      # 2. 配置 Python 3.11 并创建虚拟环境
+      # 2. 配置 Python 3.11（不再手动创建 venv，交给官方脚本）
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Create Python Virtual Environment
-        run: |
-          python -m venv .venv
-          source .venv/bin/activate
-          pip install -r requirements.txt
 
       # 3. 配置 JDK 17
       - name: Set up JDK 17
@@ -74,36 +69,27 @@ jobs:
           fvm install
           fvm flutter doctor
 
-      # 9. 核心修复：安装 TypeScript 到脚本期望的精确路径
+      # 9. 安装 TypeScript 到脚本期望的精确路径
       - name: Install TypeScript Compiler
         run: |
           mkdir -p .ci-tools/typescript
           cd .ci-tools/typescript
           npm init -y
           npm install typescript
-          # 确保 tsc 可执行文件在正确的位置
-          ls -la node_modules/.bin/tsc
 
-      # 10. 核心修复：在 Ubuntu 环境下生成 Gradle 所需的 Rootfs 产物
+      # 10. 核心修复：真正执行官方的 Rootfs 构建脚本（适配 Ubuntu）
       - name: Generate Android Rootfs Artifacts
         run: |
-          # 创建目标目录
-          mkdir -p app/src/main/jniLibs/arm64-v8a
-          mkdir -p app/src/main/assets/rootfs
-          
-          # 下载 Alpine Linux 3.19 ARM64 minirootfs 作为 rootfs.tar.gz.bin
-          wget -O app/src/main/assets/rootfs/rootfs.tar.gz.bin https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/aarch64/alpine-minirootfs-3.19.1-aarch64.tar.gz
-          
-          # 创建空的 .so 文件占位以通过 Gradle 检查
-          touch app/src/main/jniLibs/arm64-v8a/liboperit_busybox.so
-          touch app/src/main/jniLibs/arm64-v8a/liboperit_proot.so
+          # 官方脚本其实可以在 Ubuntu 下跑，只需要给执行权限并运行
+          chmod +x tools/build_scripts/build_alpine_rootfs_wsl.sh
+          bash tools/build_scripts/build_alpine_rootfs_wsl.sh
 
-      # 11. 执行官方构建脚本（在虚拟环境中执行）
+      # 11. 执行官方构建脚本（不再手动激活 venv，让脚本自己处理）
       - name: Build Android APK
         run: |
           source .ci-tools/emsdk/emsdk_env.sh
-          source .venv/bin/activate
-          fvm flutter build apk --release --build-name 2.0.0 --build-number 1
+          # 直接运行官方脚本，它会自动创建 venv 并安装依赖
+          python tools/build_scripts/build_flutter_android.py --build-name 2.0.0 --build-number 1
 
       # 12. 上传 APK
       - name: Upload APK
