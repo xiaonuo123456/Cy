@@ -27,10 +27,10 @@ jobs:
         run: |
           sudo $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      # 核心：直接调用官方提供的 Python 构建脚本，它会自动处理底层复杂的编译逻辑
+      # 核心修改：使用官方脚本支持的参数，跳过签名并指定版本号
       - name: Build Android APK via official script
         run: |
-          python tools/build_scripts/build_flutter_android.py --debug
+          python tools/build_scripts/build_flutter_android.py --build-name 1.0.0 --build-number 1 --skip-signing
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
