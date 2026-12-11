@@ -27,7 +27,6 @@ jobs:
         run: |
           sudo $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      # 新增：安装 TypeScript 编译器
       - name: Install TypeScript compiler
         run: |
           mkdir -p .ci-tools/typescript
@@ -36,7 +35,6 @@ jobs:
           npm install typescript
           echo "$GITHUB_WORKSPACE/.ci-tools/typescript/node_modules/.bin" >> $GITHUB_PATH
 
-      # 新增：安装 Emscripten SDK（用于编译 WebAssembly 插件）
       - name: Install Emscripten SDK
         run: |
           mkdir -p .ci-tools
@@ -49,6 +47,11 @@ jobs:
           echo "EMSDK_NODE=$GITHUB_WORKSPACE/.ci-tools/emsdk/node/$(ls node | head -1)/bin/node" >> $GITHUB_ENV
           echo "$GITHUB_WORKSPACE/.ci-tools/emsdk" >> $GITHUB_PATH
           echo "$GITHUB_WORKSPACE/.ci-tools/emsdk/upstream/emscripten" >> $GITHUB_PATH
+
+      # 核心修改：自动修改官方脚本，强制跳过插件编译环节
+      - name: Patch script to skip plugins
+        run: |
+          sed -i 's/sync_plugin_packages.py/sync_plugin_packages.py --skip-build/g' tools/build_scripts/build_flutter_android.py
 
       - name: Build Android APK via official script
         run: |
