@@ -1,63 +1,36 @@
-name: Build Operit2 Android Debug (embed)
+name: Build Operit2 APK
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main, master, embed/* ]
+    branches: [ master ]
+  workflow_dispatch:
 
 jobs:
-  build-android-debug:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      RUSTFLAGS: -Awarnings
+  build:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install system deps
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config unzip libssl-dev git curl
-
-      - uses: actions/setup-java@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          distribution: temurin
           java-version: '17'
+          distribution: 'temurin'
 
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked || true
-
-      - name: Setup Android SDK/NDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install NDK
-        run: sdkmanager "ndk;27.0.12077973" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-
-      - name: Flutter pub get
-        working-directory: apps/flutter/app
-        run: flutter pub get
-
-      - name: Build debug APK (arm64)
-        working-directory: apps/flutter/app
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+      - name: Setup Android SDK
         run: |
-          flutter build apk --debug --target-platform android-arm64 || flutter build apk --debug
+          sudo $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Upload APK artifact
+      # 核心修改：进入真正的 Android 模块目录进行编译
+      - name: Build Debug APK
+        run: |
+          cd app
+          chmod +x ../gradlew
+          ../gradlew assembleDebug
+
+      # 核心修改：指定正确的产物提取路径
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: operit2-embed-debug-apk
-          path: |
-            apps/flutter/app/build/app/outputs/flutter-apk/*.apk
-            apps/flutter/app/build/**/outputs/**/*.apk
-          if-no-files-found: warn
+          name: Operit2-App
+          path: app/build/outputs/apk/debug/*.apk
