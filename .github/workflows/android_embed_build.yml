@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -27,9 +27,32 @@ jobs:
         run: |
           sudo $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      # 核心修改：使用官方脚本支持的参数，跳过签名并指定版本号
+      # 新增：安装 TypeScript 编译器
+      - name: Install TypeScript compiler
+        run: |
+          mkdir -p .ci-tools/typescript
+          cd .ci-tools/typescript
+          npm init -y
+          npm install typescript
+          echo "$GITHUB_WORKSPACE/.ci-tools/typescript/node_modules/.bin" >> $GITHUB_PATH
+
+      # 新增：安装 Emscripten SDK（用于编译 WebAssembly 插件）
+      - name: Install Emscripten SDK
+        run: |
+          mkdir -p .ci-tools
+          cd .ci-tools
+          git clone https://github.com/emscripten-core/emsdk.git
+          cd emsdk
+          ./emsdk install latest
+          ./emsdk activate latest
+          echo "EMSDK=$GITHUB_WORKSPACE/.ci-tools/emsdk" >> $GITHUB_ENV
+          echo "EMSDK_NODE=$GITHUB_WORKSPACE/.ci-tools/emsdk/node/$(ls node | head -1)/bin/node" >> $GITHUB_ENV
+          echo "$GITHUB_WORKSPACE/.ci-tools/emsdk" >> $GITHUB_PATH
+          echo "$GITHUB_WORKSPACE/.ci-tools/emsdk/upstream/emscripten" >> $GITHUB_PATH
+
       - name: Build Android APK via official script
         run: |
+          source .ci-tools/emsdk/emsdk_env.sh
           python tools/build_scripts/build_flutter_android.py --build-name 1.0.0 --build-number 1 --skip-signing
 
       - name: Upload APK
