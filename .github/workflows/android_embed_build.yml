@@ -10,7 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      # 核心修改：显式开启 lfs: true，拉取完整的二进制素材
       - uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -47,11 +50,6 @@ jobs:
           echo "EMSDK_NODE=$GITHUB_WORKSPACE/.ci-tools/emsdk/node/$(ls node | head -1)/bin/node" >> $GITHUB_ENV
           echo "$GITHUB_WORKSPACE/.ci-tools/emsdk" >> $GITHUB_PATH
           echo "$GITHUB_WORKSPACE/.ci-tools/emsdk/upstream/emscripten" >> $GITHUB_PATH
-
-      # 核心修改：自动修改官方脚本，强制跳过插件编译环节
-      - name: Patch script to skip plugins
-        run: |
-          sed -i 's/sync_plugin_packages.py/sync_plugin_packages.py --skip-build/g' tools/build_scripts/build_flutter_android.py
 
       - name: Build Android APK via official script
         run: |
