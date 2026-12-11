@@ -10,34 +10,44 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      # 核心修改：显式开启 lfs: true，拉取完整的二进制素材
+      # 1. 拉取代码并开启 LFS（拉取完整的图片素材，防止 Node 脚本崩溃）
       - uses: actions/checkout@v4
         with:
           lfs: true
 
+      # 2. 配置 Python 3.11
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
+      # 3. 配置 JDK 17
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
+      # 4. 配置 Node.js 24 并启用 corepack（官方脚本强制依赖）
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Enable Corepack
+        run: corepack enable
+
+      # 5. 配置 Rust 及 Android ARM64 交叉编译目标（底层核心依赖）
+      - name: Setup Rust
+        run: |
+          rustup target add aarch64-linux-android
+          rustup toolchain install stable
+
+      # 6. 安装 Android SDK 基础组件
       - name: Setup Android SDK
         run: |
           sudo $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Install TypeScript compiler
-        run: |
-          mkdir -p .ci-tools/typescript
-          cd .ci-tools/typescript
-          npm init -y
-          npm install typescript
-          echo "$GITHUB_WORKSPACE/.ci-tools/typescript/node_modules/.bin" >> $GITHUB_PATH
-
+      # 7. 安装 Emscripten SDK (用于编译 WebAssembly)
       - name: Install Emscripten SDK
         run: |
           mkdir -p .ci-tools
@@ -51,11 +61,13 @@ jobs:
           echo "$GITHUB_WORKSPACE/.ci-tools/emsdk" >> $GITHUB_PATH
           echo "$GITHUB_WORKSPACE/.ci-tools/emsdk/upstream/emscripten" >> $GITHUB_PATH
 
-      - name: Build Android APK via official script
+      # 8. 执行官方构建脚本（严格按照 BUILDING.md 的参数，去掉了盲猜的 skip-signing）
+      - name: Build Android APK
         run: |
           source .ci-tools/emsdk/emsdk_env.sh
-          python tools/build_scripts/build_flutter_android.py --build-name 1.0.0 --build-number 1 --skip-signing
+          python tools/build_scripts/build_flutter_android.py --build-name 2.0.0 --build-number 1
 
+      # 9. 上传 APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
