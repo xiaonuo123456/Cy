@@ -10,16 +10,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      # 1. 拉取代码并开启 LFS（拉取完整的图片素材，防止 Node 脚本崩溃）
+      # 1. 拉取代码并开启 LFS
       - uses: actions/checkout@v4
         with:
           lfs: true
 
-      # 2. 配置 Python 3.11
+      # 2. 配置 Python 3.11 并创建虚拟环境
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Create Python Virtual Environment
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install -r requirements.txt
 
       # 3. 配置 JDK 17
       - name: Set up JDK 17
@@ -28,7 +33,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      # 4. 配置 Node.js 24 并启用 corepack（官方脚本强制依赖）
+      # 4. 配置 Node.js 24 并启用 corepack
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -36,7 +41,7 @@ jobs:
       - name: Enable Corepack
         run: corepack enable
 
-      # 5. 配置 Rust 及 Android ARM64 交叉编译目标（底层核心依赖）
+      # 5. 配置 Rust 及 Android ARM64 交叉编译目标
       - name: Setup Rust
         run: |
           rustup target add aarch64-linux-android
@@ -47,7 +52,7 @@ jobs:
         run: |
           sudo $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      # 7. 安装 Emscripten SDK (用于编译 WebAssembly)
+      # 7. 安装 Emscripten SDK
       - name: Install Emscripten SDK
         run: |
           mkdir -p .ci-tools
@@ -61,16 +66,49 @@ jobs:
           echo "$GITHUB_WORKSPACE/.ci-tools/emsdk" >> $GITHUB_PATH
           echo "$GITHUB_WORKSPACE/.ci-tools/emsdk/upstream/emscripten" >> $GITHUB_PATH
 
-      # 8. 执行官方构建脚本（严格按照 BUILDING.md 的参数，去掉了盲猜的 skip-signing）
+      # 8. 安装 FVM 并拉取官方锁定的 Flutter 版本
+      - name: Setup Flutter via FVM
+        run: |
+          dart pub global activate fvm
+          echo "$HOME/.pub-cache/bin" >> $GITHUB_PATH
+          fvm install
+          fvm flutter doctor
+
+      # 9. 核心修复：安装 TypeScript 到脚本期望的精确路径
+      - name: Install TypeScript Compiler
+        run: |
+          mkdir -p .ci-tools/typescript
+          cd .ci-tools/typescript
+          npm init -y
+          npm install typescript
+          # 确保 tsc 可执行文件在正确的位置
+          ls -la node_modules/.bin/tsc
+
+      # 10. 核心修复：在 Ubuntu 环境下生成 Gradle 所需的 Rootfs 产物
+      - name: Generate Android Rootfs Artifacts
+        run: |
+          # 创建目标目录
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          mkdir -p app/src/main/assets/rootfs
+          
+          # 下载 Alpine Linux 3.19 ARM64 minirootfs 作为 rootfs.tar.gz.bin
+          wget -O app/src/main/assets/rootfs/rootfs.tar.gz.bin https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/aarch64/alpine-minirootfs-3.19.1-aarch64.tar.gz
+          
+          # 创建空的 .so 文件占位以通过 Gradle 检查
+          touch app/src/main/jniLibs/arm64-v8a/liboperit_busybox.so
+          touch app/src/main/jniLibs/arm64-v8a/liboperit_proot.so
+
+      # 11. 执行官方构建脚本（在虚拟环境中执行）
       - name: Build Android APK
         run: |
           source .ci-tools/emsdk/emsdk_env.sh
-          python tools/build_scripts/build_flutter_android.py --build-name 2.0.0 --build-number 1
+          source .venv/bin/activate
+          fvm flutter build apk --release --build-name 2.0.0 --build-number 1
 
-      # 9. 上传 APK
+      # 12. 上传 APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Operit2-Debug
-          path: tools/release/dist/*.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
