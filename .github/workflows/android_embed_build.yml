@@ -22,20 +22,24 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      # 3. 【核心修复】直接安装指定版本的 Flutter SDK，彻底抛弃 FVM
+      # 3. 安装 Flutter SDK
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable' # 如果项目有特定版本要求，可改为 flutter-version: '3.x.x'
+          channel: 'stable'
           cache: true
 
-      # 4. 【核心修复】进入正确的 Flutter 项目目录并执行构建
+      # 4. 【核心修复】进入目录，升级 Gradle 并执行构建
       - name: Build APK
         run: |
-          # 进入群助手提示的正确目录
+          # 进入正确的 Flutter 项目目录
           cd apps/flutter/app
           
           echo "当前工作目录：$(pwd)"
+          
+          # 【新增】强制将 Gradle 版本升级到 9.3.1，解决版本过低报错
+          echo "正在升级 Gradle 版本至 9.3.1..."
+          ./gradlew wrapper --gradle-version=9.3.1
           
           # 获取依赖
           flutter pub get
