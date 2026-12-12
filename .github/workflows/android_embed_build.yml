@@ -22,25 +22,46 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      # 3. 【核心修复】直接安装 Flutter SDK，彻底抛弃 FVM
+      # 3. 直接安装 Flutter SDK
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable' # 直接使用官方稳定版
+          channel: 'stable'
           cache: true
 
-      # 4. 获取 Flutter 依赖
-      - name: Install Flutter Dependencies
-        run: flutter pub get
+      # 4. 【核心修复】自动寻找 pubspec.yaml 并执行构建
+      - name: Find Project Root and Build
+        run: |
+          echo "正在搜索 pubspec.yaml 文件..."
+          # 使用 find 命令查找 pubspec.yaml，排除隐藏目录，取第一个结果
+          PUBSPEC_PATH=$(find . -name "pubspec.yaml" -not -path "*/.*" | head -n 1)
+          
+          if [ -z "$PUBSPEC_PATH" ]; then
+            echo "❌ 错误：在整个仓库中都没有找到 pubspec.yaml！"
+            exit 1
+          fi
+          
+          # 提取所在目录
+          PROJECT_DIR=$(dirname "$PUBSPEC_PATH")
+          echo "✅ 找到项目根目录：$PROJECT_DIR"
+          
+          # 进入该目录并执行构建
+          cd "$PROJECT_DIR"
+          echo "当前工作目录：$(pwd)"
+          
+          echo "正在执行 flutter pub get..."
+          flutter pub get
+          
+          echo "正在执行 flutter build apk..."
+          flutter build apk --release
+          
+          # 将生成的 APK 移动到根目录，方便下一步上传
+          cp build/app/outputs/flutter-apk/app-release.apk $GITHUB_WORKSPACE/
 
-      # 5. 核心：直接调用 Flutter 原生命令构建 APK
-      - name: Build APK
-        run: flutter build apk --release
-
-      # 6. 上传 APK
+      # 5. 上传 APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Operit2-Release
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: ${{ github.workspace }}/app-release.apk
           if-no-files-found: error
