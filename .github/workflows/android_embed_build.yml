@@ -22,20 +22,24 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      # 3. 【核心修复】直接安装 Flutter SDK，彻底抛弃 FVM
+      # 3. 直接安装 Flutter SDK
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable' # 直接使用官方稳定版
+          channel: 'stable'
           cache: true
 
-      # 4. 获取 Flutter 依赖
+      # 4. 【核心修复】获取 Flutter 依赖，显式指定工作目录
+      # 如果 Operit2 的 Flutter 代码在根目录，这里不需要改；
+      # 如果在子目录（比如 app/），请把 working-directory 改成对应路径
       - name: Install Flutter Dependencies
         run: flutter pub get
+        working-directory: . # 如果报错，尝试改成 app/ 或 flutter_app/
 
       # 5. 核心：直接调用 Flutter 原生命令构建 APK
       - name: Build APK
         run: flutter build apk --release
+        working-directory: . # 同上，保持与上一步一致
 
       # 6. 上传 APK
       - name: Upload APK
