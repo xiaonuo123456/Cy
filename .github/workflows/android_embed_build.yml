@@ -15,7 +15,7 @@ jobs:
         with:
           lfs: true
 
-      # 2. 配置 Python 3.11（不再手动创建 venv，交给官方脚本）
+      # 2. 配置 Python 3.11
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -61,7 +61,13 @@ jobs:
           echo "$GITHUB_WORKSPACE/.ci-tools/emsdk" >> $GITHUB_PATH
           echo "$GITHUB_WORKSPACE/.ci-tools/emsdk/upstream/emscripten" >> $GITHUB_PATH
 
-      # 8. 安装 FVM 并拉取官方锁定的 Flutter 版本
+      # 8. 【核心修复】配置 Dart SDK（FVM 的前置依赖）
+      - name: Setup Dart SDK
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+
+      # 9. 安装 FVM 并拉取官方锁定的 Flutter 版本
       - name: Setup Flutter via FVM
         run: |
           dart pub global activate fvm
@@ -69,7 +75,7 @@ jobs:
           fvm install
           fvm flutter doctor
 
-      # 9. 安装 TypeScript 到脚本期望的精确路径
+      # 10. 安装 TypeScript 到脚本期望的精确路径
       - name: Install TypeScript Compiler
         run: |
           mkdir -p .ci-tools/typescript
@@ -77,21 +83,19 @@ jobs:
           npm init -y
           npm install typescript
 
-      # 10. 核心修复：真正执行官方的 Rootfs 构建脚本（适配 Ubuntu）
+      # 11. 真正执行官方的 Rootfs 构建脚本
       - name: Generate Android Rootfs Artifacts
         run: |
-          # 官方脚本其实可以在 Ubuntu 下跑，只需要给执行权限并运行
           chmod +x tools/build_scripts/build_alpine_rootfs_wsl.sh
           bash tools/build_scripts/build_alpine_rootfs_wsl.sh
 
-      # 11. 执行官方构建脚本（不再手动激活 venv，让脚本自己处理）
+      # 12. 执行官方构建脚本
       - name: Build Android APK
         run: |
           source .ci-tools/emsdk/emsdk_env.sh
-          # 直接运行官方脚本，它会自动创建 venv 并安装依赖
           python tools/build_scripts/build_flutter_android.py --build-name 2.0.0 --build-number 1
 
-      # 12. 上传 APK
+      # 13. 上传 APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
