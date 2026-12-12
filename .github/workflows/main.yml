@@ -1,4 +1,4 @@
-name: Build Operit2 APK
+name: AI Auto-Fix Build
 
 on:
   push:
@@ -6,95 +6,83 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-and-fix:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
-      # 1. 拉取代码并开启 LFS
+      # 1. 拉取代码
       - uses: actions/checkout@v4
         with:
+          token: ${{ secrets.GITHUB_TOKEN }}
           lfs: true
 
-      # 2. 配置 Python 3.11（不再手动创建 venv，交给官方脚本）
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      # 3. 配置 JDK 17
+      # 2. 配置基础环境
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      # 4. 配置 Node.js 24 并启用 corepack
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
-          node-version: '24'
-      - name: Enable Corepack
-        run: corepack enable
+          channel: 'stable'
+          cache: true
 
-      # 5. 配置 Rust 及 Android ARM64 交叉编译目标
-      - name: Setup Rust
+      # 3. 尝试构建并捕获日志
+      - name: Build APK
+        id: build
+        continue-on-error: true
         run: |
-          rustup target add aarch64-linux-android
-          rustup toolchain install stable
+          cd apps/flutter/app
+          flutter pub get
+          flutter build apk --release 2>&1 | tee build_log.txt
 
-      # 6. 安装 Android SDK 基础组件
-      - name: Setup Android SDK
+      # 4. 【核心】如果构建失败，调用 AI 自动修复
+      - name: AI Auto-Fix
+        if: steps.build.outcome == 'failure'
+        env:
+          # 你需要去 GitHub 仓库 Settings -> Secrets 里配置这两个变量
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }} 
         run: |
-          sudo $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          cd $GITHUB_WORKSPACE
+          
+          # 安装 Python 和 OpenAI 库
+          pip install openai
+          
+          # 运行 AI 修复脚本
+          python3 << 'EOF'
+          import os
+          import openai
+          import subprocess
 
-      # 7. 安装 Emscripten SDK
-      - name: Install Emscripten SDK
+          # 读取报错日志
+          with open('apps/flutter/app/build_log.txt', 'r') as f:
+              error_log = f.read()
+
+          # 调用 AI 分析并生成修复命令
+          client = openai.OpenAI(api_key=os.environ['OPENAI_API_KEY'])
+          response = client.chat.completions.create(
+              model="gpt-4o",
+              messages=[
+                  {"role": "system", "content": "你是一个 Android 和 Flutter 构建专家。请根据报错日志，直接给出修复该问题的 shell 命令（例如修改 gradle 版本、安装依赖等）。只输出命令，不要输出任何解释。"},
+                  {"role": "user", "content": f"构建报错日志如下：\n{error_log}"}
+              ]
+          )
+
+          fix_command = response.choices[0].message.content.strip()
+          print(f"AI 生成的修复命令：\n{fix_command}")
+
+          # 执行 AI 生成的命令
+          subprocess.run(fix_command, shell=True, check=True)
+          EOF
+
+      # 5. 自动提交 AI 的修复
+      - name: Commit AI Fix
+        if: steps.build.outcome == 'failure'
         run: |
-          mkdir -p .ci-tools
-          cd .ci-tools
-          git clone https://github.com/emscripten-core/emsdk.git
-          cd emsdk
-          ./emsdk install latest
-          ./emsdk activate latest
-          echo "EMSDK=$GITHUB_WORKSPACE/.ci-tools/emsdk" >> $GITHUB_ENV
-          echo "EMSDK_NODE=$GITHUB_WORKSPACE/.ci-tools/emsdk/node/$(ls node | head -1)/bin/node" >> $GITHUB_ENV
-          echo "$GITHUB_WORKSPACE/.ci-tools/emsdk" >> $GITHUB_PATH
-          echo "$GITHUB_WORKSPACE/.ci-tools/emsdk/upstream/emscripten" >> $GITHUB_PATH
-
-      # 8. 安装 FVM 并拉取官方锁定的 Flutter 版本
-      - name: Setup Flutter via FVM
-        run: |
-          dart pub global activate fvm
-          echo "$HOME/.pub-cache/bin" >> $GITHUB_PATH
-          fvm install
-          fvm flutter doctor
-
-      # 9. 安装 TypeScript 到脚本期望的精确路径
-      - name: Install TypeScript Compiler
-        run: |
-          mkdir -p .ci-tools/typescript
-          cd .ci-tools/typescript
-          npm init -y
-          npm install typescript
-
-      # 10. 核心修复：真正执行官方的 Rootfs 构建脚本（适配 Ubuntu）
-      - name: Generate Android Rootfs Artifacts
-        run: |
-          # 官方脚本其实可以在 Ubuntu 下跑，只需要给执行权限并运行
-          chmod +x tools/build_scripts/build_alpine_rootfs_wsl.sh
-          bash tools/build_scripts/build_alpine_rootfs_wsl.sh
-
-      # 11. 执行官方构建脚本（不再手动激活 venv，让脚本自己处理）
-      - name: Build Android APK
-        run: |
-          source .ci-tools/emsdk/emsdk_env.sh
-          # 直接运行官方脚本，它会自动创建 venv 并安装依赖
-          python tools/build_scripts/build_flutter_android.py --build-name 2.0.0 --build-number 1
-
-      # 12. 上传 APK
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Operit2-Debug
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add .
+          git commit -m "🤖 AI 自动修复构建错误" || echo "没有需要提交的更改"
+          git push
