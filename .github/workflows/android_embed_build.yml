@@ -15,90 +15,32 @@ jobs:
         with:
           lfs: true
 
-      # 2. 配置 Python 3.11
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      # 3. 配置 JDK 17
+      # 2. 配置 JDK 17 (Android 构建必须)
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      # 4. 配置 Node.js 24 并启用 corepack
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      # 3. 【核心修复】直接安装 Flutter SDK，彻底抛弃 FVM
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
-          node-version: '24'
-      - name: Enable Corepack
-        run: corepack enable
+          channel: 'stable' # 直接使用官方稳定版
+          cache: true
 
-      # 5. 配置 Rust 及 Android ARM64 交叉编译目标
-      - name: Setup Rust
-        run: |
-          rustup target add aarch64-linux-android
-          rustup toolchain install stable
+      # 4. 获取 Flutter 依赖
+      - name: Install Flutter Dependencies
+        run: flutter pub get
 
-      # 6. 安装 Android SDK 基础组件
-      - name: Setup Android SDK
-        run: |
-          sudo $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      # 5. 核心：直接调用 Flutter 原生命令构建 APK
+      - name: Build APK
+        run: flutter build apk --release
 
-      # 7. 安装 Emscripten SDK
-      - name: Install Emscripten SDK
-        run: |
-          mkdir -p .ci-tools
-          cd .ci-tools
-          git clone https://github.com/emscripten-core/emsdk.git
-          cd emsdk
-          ./emsdk install latest
-          ./emsdk activate latest
-          echo "EMSDK=$GITHUB_WORKSPACE/.ci-tools/emsdk" >> $GITHUB_ENV
-          echo "EMSDK_NODE=$GITHUB_WORKSPACE/.ci-tools/emsdk/node/$(ls node | head -1)/bin/node" >> $GITHUB_ENV
-          echo "$GITHUB_WORKSPACE/.ci-tools/emsdk" >> $GITHUB_PATH
-          echo "$GITHUB_WORKSPACE/.ci-tools/emsdk/upstream/emscripten" >> $GITHUB_PATH
-
-      # 8. 【核心修复】配置 Dart SDK（FVM 的前置依赖）
-      - name: Setup Dart SDK
-        uses: dart-lang/setup-dart@v1
-        with:
-          sdk: stable
-
-      # 9. 安装 FVM 并拉取官方锁定的 Flutter 版本
-      - name: Setup Flutter via FVM
-        run: |
-          dart pub global activate fvm
-          echo "$HOME/.pub-cache/bin" >> $GITHUB_PATH
-          fvm install
-          fvm flutter doctor
-
-      # 10. 安装 TypeScript 到脚本期望的精确路径
-      - name: Install TypeScript Compiler
-        run: |
-          mkdir -p .ci-tools/typescript
-          cd .ci-tools/typescript
-          npm init -y
-          npm install typescript
-
-      # 11. 真正执行官方的 Rootfs 构建脚本
-      - name: Generate Android Rootfs Artifacts
-        run: |
-          chmod +x tools/build_scripts/build_alpine_rootfs_wsl.sh
-          bash tools/build_scripts/build_alpine_rootfs_wsl.sh
-
-      # 12. 执行官方构建脚本
-      - name: Build Android APK
-        run: |
-          source .ci-tools/emsdk/emsdk_env.sh
-          python tools/build_scripts/build_flutter_android.py --build-name 2.0.0 --build-number 1
-
-      # 13. 上传 APK
+      # 6. 上传 APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Operit2-Debug
+          name: Operit2-Release
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
