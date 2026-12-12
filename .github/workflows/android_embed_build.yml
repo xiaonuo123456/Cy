@@ -29,17 +29,24 @@ jobs:
           channel: 'stable'
           cache: true
 
-      # 4. 【核心修复】进入目录，升级 Gradle 并执行构建
+      # 4. 【核心修复】精准定位目录，升级 Gradle 并执行构建
       - name: Build APK
         run: |
-          # 进入正确的 Flutter 项目目录
+          # 进入 Flutter 项目主目录
           cd apps/flutter/app
-          
           echo "当前工作目录：$(pwd)"
           
-          # 【新增】强制将 Gradle 版本升级到 9.3.1，解决版本过低报错
+          # 【关键修复】进入 Android 原生目录（gradlew 藏在这里）
+          cd android
+          echo "进入 Android 目录：$(pwd)"
+          
+          # 强制将 Gradle 版本升级到 9.3.1
           echo "正在升级 Gradle 版本至 9.3.1..."
           ./gradlew wrapper --gradle-version=9.3.1
+          
+          # 返回 Flutter 主目录执行构建
+          cd ..
+          echo "返回 Flutter 目录：$(pwd)"
           
           # 获取依赖
           flutter pub get
