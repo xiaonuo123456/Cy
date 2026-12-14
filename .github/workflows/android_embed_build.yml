@@ -87,6 +87,20 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Install Android SDK CMake 3.22.1
+        shell: pwsh
+        run: |
+          $sdkRoot = $env:ANDROID_HOME
+          if (-not $sdkRoot) { $sdkRoot = "C:\Android\android-sdk" }
+          $dest = Join-Path $sdkRoot "cmake\3.22.1"
+          $zip = Join-Path $env:RUNNER_TEMP "cmake-3.22.1.zip"
+          Invoke-WebRequest -Uri "https://github.com/Kitware/CMake/releases/download/v3.22.1/cmake-3.22.1-windows-x86_64.zip" -OutFile $zip
+          $tmp = Join-Path $env:RUNNER_TEMP "cmake3221"
+          Expand-Archive -Path $zip -DestinationPath $tmp -Force
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item -Path (Join-Path $tmp "cmake-3.22.1-windows-x86_64\*") -Destination $dest -Recurse -Force
+          if (-not (Test-Path (Join-Path $dest "bin\cmake.exe"))) { throw "cmake 3.22.1 install failed" }
+          Write-Host "cmake installed at $dest"
       - name: Install FVM
         shell: pwsh
         run: |
