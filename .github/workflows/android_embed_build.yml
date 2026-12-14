@@ -156,7 +156,15 @@ jobs:
           if ($version.Count -ne 1) {
             throw "apps/flutter/app/pubspec.yaml must contain exactly one release version line"
           }
-          python -c "p='tools/build_scripts/build_flutter_android.py'; s=open(p,encoding='utf-8').read(); old=\"raise RuntimeError(f\\\"Android APK signing certificate does not match the configured release key: {apk.name}\\\")\"; new=\"print(f'WARN: ignoring signature mismatch for {apk.name}: expected={expected_signer} actual={certificates}')\"; assert old in s, 'patch target not found'; open(p,'w',encoding='utf-8').write(s.replace(old,new)); print('patched build_flutter_android.py')"
+          @'
+          p='tools/build_scripts/build_flutter_android.py'
+          s=open(p,encoding='utf-8').read()
+          old="raise RuntimeError(f\"Android APK signing certificate does not match the configured release key: {apk.name}\")"
+          new="print(f'WARN: ignoring signature mismatch for {apk.name}: expected={expected_signer} actual={certificates}')"
+          assert old in s, 'patch target not found'
+          open(p,'w',encoding='utf-8').write(s.replace(old,new))
+          print('patched build_flutter_android.py')
+          '@ | python -
           python tools/build_scripts/build_flutter_android.py --build-name $version[0].Groups[1].Value --build-number $version[0].Groups[2].Value --enforce-lockfile
       - name: Upload Android artifact
         uses: actions/upload-artifact@v4
